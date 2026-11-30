@@ -1,5 +1,9 @@
 # Změny
 
+## 3.4.1
+
+- Zápis z hodiny: k jedné hodině lze vybrat víc témat z tematického plánu („+ přidat další téma…“, × odebere); všechna se odškrtnou a v plánu u nich bude datum hodiny; probrané učivo se z témat vyplní samo; odebrané téma se odškrtne zpět, pokud ho neodškrtl jiný zápis
+
 ## 3.4.0
 
 - Pracovní výkaz: přímá práce zahrnuje i suplování; přespočetné hodiny se vyrovnávají za týden – zapíšou se jen tehdy, když týden přesáhne normální týden podle rozvrhu (odpadlá hodina a suplování ve stejném týdnu se vyruší), a to ke dni se suplováním; související práce = odpracováno − přímá − hodiny nad úvazek − kroužky (konverzace)

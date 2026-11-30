@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Plus } from 'lucide-react'
-import { db, type LessonLog } from '../db/schema'
+import { db, logItemIds, type LessonLog } from '../db/schema'
 import { groupLabel, mergeCandidates, rosterOf, useClasses, useGroups, useSettings, useStudents, useSubjects, useTeachingUnits } from '../components/hooks'
 import { Badge, ConfirmButton, Field, Modal, PageHeader } from '../components/ui'
 import { fmtDate, fullName, todayISO } from '../lib/format'
@@ -53,7 +53,7 @@ export function LessonLogsPage() {
     })
     // předvyplnit další neodškrtnuté téma z tematického plánu (ne u suplování a kroužků)
     const next = relevantPlanItems(base).find((i) => !i.done)
-    setDraft(next ? { ...base, planItemId: next.id, topic: next.text } : base)
+    setDraft(next ? { ...base, planItemId: next.id, planItemIds: [next.id], topic: next.text } : base)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params, plansRaw, planItemsRaw])
 
@@ -89,23 +89,27 @@ export function LessonLogsPage() {
   const releasePlanItem = async (itemId: number, log: { id?: number; date: string }) => {
     const item = await db.planItems.get(itemId)
     if (!item?.done) return
-    const others = await db.lessonLogs.filter((l) => l.planItemId === itemId && l.id !== log.id).toArray()
+    const others = await db.lessonLogs.filter((l) => logItemIds(l).includes(itemId) && l.id !== log.id).toArray()
     if (others.length) await db.planItems.update(itemId, { doneDate: others.map((l) => l.date).sort()[0] })
     else if (item.doneDate === log.date) await db.planItems.update(itemId, { done: false, doneDate: undefined })
   }
   const save = async () => {
     if (!draft) return
     if (!draft.topic.trim()) { alert('Vyplňte probrané učivo.'); return }
-    const { id, ...data } = draft
+    const ids = logItemIds(draft)
+    const { id, ...rest } = draft
+    // planItemId = první téma (kvůli starším zálohám), planItemIds = všechna témata hodiny
+    const data = { ...rest, planItemIds: ids.length ? ids : undefined, planItemId: ids[0] }
     const before = id ? await db.lessonLogs.get(id) : undefined
     if (id) await db.lessonLogs.update(id, data)
     else await db.lessonLogs.add(data)
-    if (before?.planItemId && before.planItemId !== draft.planItemId) await releasePlanItem(before.planItemId, before)
-    if (draft.planItemId) {
+    // témata, která ze zápisu ubyla, se případně odškrtnou zpět
+    for (const old of before ? logItemIds(before) : []) if (!ids.includes(old)) await releasePlanItem(old, before!)
+    for (const itemId of ids) {
       // téma se může probírat víckrát – datum odškrtnutí zůstává první hodina, další data se berou ze zápisů
-      const item = await db.planItems.get(draft.planItemId)
+      const item = await db.planItems.get(itemId)
       const first = item?.done && item.doneDate && item.doneDate < draft.date ? item.doneDate : draft.date
-      await db.planItems.update(draft.planItemId, { done: true, doneDate: first })
+      await db.planItems.update(itemId, { done: true, doneDate: first })
     }
     setDraft(null)
   }
@@ -192,17 +196,34 @@ export function LessonLogsPage() {
                 <input className="input" autoFocus list="plan-topics" value={draft.topic} onChange={(e) => setDraft({ ...draft, topic: e.target.value })} placeholder="Např. Present simple – otázky" />
               </Field>
               {relevantPlanItems(draft).length > 0 && (
-                <Field label="Odškrtnout v tematickém plánu">
-                  <select className="input" value={draft.planItemId ?? ''} onChange={(e) => { const id = Number(e.target.value) || undefined; const it = planItems.find((i) => i.id === id); setDraft({ ...draft, planItemId: id, topic: draft.topic || it?.text || '' }) }}>
-                    <option value="">— žádná položka —</option>
-                    {relevantPlanItems(draft).map((i) => { const n = logs.filter((l) => l.planItemId === i.id && l.id !== draft.id).length; return <option key={i.id} value={i.id}>{i.done ? '✓ ' : ''}{n > 1 ? `(${n}×) ` : ''}{i.month ? `[${i.month}] ` : ''}{i.text}</option> })}
-                  </select>
+                <Field label="Témata z tematického plánu (lze vybrat víc)">
+                  {(() => {
+                    const sel = logItemIds(draft)
+                    const textOf = (ids: number[]) => ids.map((x) => planItems.find((i) => i.id === x)?.text ?? '').filter(Boolean).join('; ')
+                    // probrané učivo se doplní samo, dokud ho nepřepíšete vlastním textem
+                    const setItems = (ids: number[]) => setDraft({ ...draft, planItemIds: ids, planItemId: ids[0], topic: !draft.topic.trim() || draft.topic === textOf(sel) ? textOf(ids) : draft.topic })
+                    const count = (itemId: number) => logs.filter((l) => logItemIds(l).includes(itemId) && l.id !== draft.id).length
+                    return (
+                      <div className="space-y-1.5">
+                        {sel.map((x) => { const it = planItems.find((i) => i.id === x); return (
+                          <div key={x} className="flex items-center gap-2 rounded border border-green-200 bg-green-50 px-2 py-1 text-sm">
+                            <span className="flex-1">{it?.month ? <span className="text-xs text-slate-500">[{it.month}] </span> : null}{it?.text ?? 'smazané téma'}</span>
+                            <button type="button" className="text-slate-400 hover:text-red-600" title="Odebrat téma" onClick={() => setItems(sel.filter((y) => y !== x))}>×</button>
+                          </div>
+                        ) })}
+                        <select className="input" value="" onChange={(e) => { const x = Number(e.target.value); if (x && !sel.includes(x)) setItems([...sel, x]) }}>
+                          <option value="">{sel.length ? '+ přidat další téma…' : '— vyberte téma z plánu —'}</option>
+                          {relevantPlanItems(draft).filter((i) => !sel.includes(i.id)).map((i) => { const n = count(i.id); return <option key={i.id} value={i.id}>{i.done ? '✓ ' : ''}{n > 1 ? `(${n}×) ` : ''}{i.month ? `[${i.month}] ` : ''}{i.text}</option> })}
+                        </select>
+                      </div>
+                    )
+                  })()}
                 </Field>
               )}
               <Field label="Domácí úkol"><input className="input" value={draft.homework ?? ''} onChange={(e) => setDraft({ ...draft, homework: e.target.value })} /></Field>
               <Field label="Poznámka (průběh hodiny, chování, co dokončit příště…)"><textarea className="input" rows={4} value={draft.note ?? ''} onChange={(e) => setDraft({ ...draft, note: e.target.value })} /></Field>
               <div className="flex justify-between pt-2">
-                {draft.id ? <ConfirmButton onConfirm={async () => { const before = await db.lessonLogs.get(draft.id!); await db.lessonLogs.delete(draft.id!); if (before?.planItemId) await releasePlanItem(before.planItemId, before); setDraft(null) }}>Smazat</ConfirmButton> : <span />}
+                {draft.id ? <ConfirmButton onConfirm={async () => { const before = await db.lessonLogs.get(draft.id!); await db.lessonLogs.delete(draft.id!); if (before) for (const x of logItemIds(before)) await releasePlanItem(x, before); setDraft(null) }}>Smazat</ConfirmButton> : <span />}
                 <div className="flex gap-2"><button className="btn-secondary" onClick={() => setDraft(null)}>Zrušit</button><button className="btn-primary" onClick={save}>Uložit</button></div>
               </div>
             </div>
