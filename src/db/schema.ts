@@ -213,7 +213,10 @@ export interface LessonLog {
   homework?: string
   note?: string
   absentStudentIds: number[]
+  /** první odškrtnuté téma (kvůli starším zálohám a verzím) */
   planItemId?: number
+  /** všechna témata tematického plánu probraná v hodině */
+  planItemIds?: number[]
   /** Spojené skupiny – žáci navíc v docházce (např. obě skupiny Aj) */
   extraGroupIds?: number[]
   /** Suplování: bez vazby na tematický plán; subjectName = předmět mimo můj seznam */
@@ -398,3 +401,7 @@ export const ALL_TABLES = [
   'events', 'plans', 'planItems', 'lessonLogs', 'timetable', 'seatingPlans', 'timetableChanges', 'schoolHolidays', 'documents', 'workMonths', 'reportNotes',
 ] as const
 export type TableName = (typeof ALL_TABLES)[number]
+
+/** Témata plánu, na která zápis z hodiny odkazuje (nové i starší zápisy s jedním tématem) */
+export const logItemIds = (l: Pick<LessonLog, 'planItemId' | 'planItemIds'>): number[] =>
+  l.planItemIds ?? (l.planItemId != null ? [l.planItemId] : [])

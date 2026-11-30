@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowDown, ArrowLeft, ArrowUp, Plus, Trash2 } from 'lucide-react'
-import { db, type PlanItem } from '../db/schema'
+import { db, logItemIds, type PlanItem } from '../db/schema'
 import { useClasses, useGroups, useSettings, useSubjects } from '../components/hooks'
 import { PageHeader } from '../components/ui'
 import { MONTHS, fmtDate, todayISO } from '../lib/format'
@@ -19,7 +19,7 @@ export function PlanDetail() {
   const itemIds = items.map((i) => i.id).join(',')
   const logs = useLiveQuery(() => {
     const ids = new Set(items.map((i) => i.id))
-    return db.lessonLogs.filter((l) => l.planItemId != null && ids.has(l.planItemId)).toArray()
+    return db.lessonLogs.filter((l) => logItemIds(l).some((x) => ids.has(x))).toArray()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemIds]) ?? []
   const [newText, setNewText] = useState('')
@@ -38,7 +38,7 @@ export function PlanDetail() {
   const unitName = (l: { groupId?: number; classId?: number }) => groups.find((g) => g.id === l.groupId)?.name ?? classes.find((c) => c.id === l.classId)?.name ?? ''
   /** Data probrání tématu: ze zápisů z hodin, případně ruční odškrtnutí */
   const datesOf = (i: PlanItem) => {
-    const list = logs.filter((l) => l.planItemId === i.id).map((l) => ({ date: l.date, who: unitName(l) }))
+    const list = logs.filter((l) => logItemIds(l).includes(i.id)).map((l) => ({ date: l.date, who: unitName(l) }))
     if (i.done && i.doneDate && !list.some((x) => x.date === i.doneDate)) list.push({ date: i.doneDate, who: '' })
     return list.sort((a, b) => a.date.localeCompare(b.date))
   }
