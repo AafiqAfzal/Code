@@ -2,8 +2,11 @@
 
 ## Připravovaná verze
 
-- Zápis z hodiny: k jedné hodině lze vybrat víc témat z tematického plánu („+ přidat další téma…“, × odebere); všechna se odškrtnou a v plánu u nich bude datum hodiny; probrané učivo se z témat vyplní samo; odebrané téma se odškrtne zpět, pokud ho neodškrtl jiný zápis
 - Export výkazu do školní šablony: „5+1“ se zobrazí jen u dne s hodinou nad úvazek (dřív se kvůli sdílenému formátu buněk šablony ukázalo u všech dnů i ve sloupci přespočetných hodin)
+
+## 3.4.1
+
+- Zápis z hodiny: k jedné hodině lze vybrat víc témat z tematického plánu („+ přidat další téma…“, × odebere); všechna se odškrtnou a v plánu u nich bude datum hodiny; probrané učivo se z témat vyplní samo; odebrané téma se odškrtne zpět, pokud ho neodškrtl jiný zápis
 
 ## 3.4.0
 
