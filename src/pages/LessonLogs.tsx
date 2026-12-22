@@ -186,7 +186,7 @@ export function LessonLogsPage() {
         <div className="card">
           <div className="px-4 py-2 border-b border-slate-200 text-xs text-slate-500 flex flex-wrap items-center gap-x-4 gap-y-1">
             <label className="flex items-center gap-2">Od data <input type="date" className="input w-auto" value={missingFrom} min={yearStart} max={todayISO()} onChange={(e) => setMissingSince(e.target.value)} /></label>
-            <span className="flex-1">Podle rozvrhu, bez odpadlých hodin, svátků a prázdnin. Pokud hodina odpadla, označte ji v Rozvrhu a odsud zmizí.</span>
+            <span className="flex-1">Podle rozvrhu, bez kroužků, odpadlých hodin, svátků a prázdnin. Pokud hodina odpadla, označte ji v Rozvrhu a odsud zmizí.</span>
             {(filter.subjectId || filter.unit) && <button className="text-blue-700 hover:underline" onClick={() => setFilter({ subjectId: '', unit: '' })}>Zrušit filtr</button>}
             <button className="text-blue-700 hover:underline" onClick={() => setShowMissing(false)}>Zpět na zápisy</button>
           </div>
@@ -197,9 +197,8 @@ export function LessonLogsPage() {
                 <span className="text-slate-500 w-24">{fmtDate(e.date, 'EE d. M.')}</span>
                 <span className="text-slate-400 text-xs">{e.lessonNumber}. h</span>
                 <span>{e.kind === 'suplovani' ? <Badge className="bg-amber-100 text-amber-900">Supl. {e.change?.title?.trim() || subjects.find((s) => s.id === e.subjectId)?.abbreviation}</Badge>
-                  : e.kind === 'krouzek' ? <Badge className="bg-purple-100 text-purple-800">Kroužek</Badge>
                   : <Badge className="bg-blue-100 text-blue-800">{subjects.find((s) => s.id === subjectIdOf(e))?.abbreviation}</Badge>}</span>
-                <span className="font-medium flex-1 lg:col-span-2">{e.kind === 'krouzek' ? e.title || groupName(e) : groupName(e)}</span>
+                <span className="font-medium flex-1 lg:col-span-2">{groupName(e)}</span>
                 <button className="btn-primary btn-sm" onClick={() => logMissing(e)}>Zapsat hodinu</button>
               </li>
             ))}

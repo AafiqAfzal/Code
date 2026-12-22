@@ -79,7 +79,7 @@ export function logOf(e: ScheduleEntry, held: ScheduleEntry[], dayLogs: LessonLo
 
 /**
  * Hodiny od data `from` do teď, které podle rozvrhu proběhly, ale chybí k nim zápis (nejnovější den první, v něm podle pořadí hodin).
- * Vynechá dozory, odpadlé hodiny a pravidelné hodiny o svátcích a prázdninách; dnešní hodina se počítá až po skončení.
+ * Vynechá dozory, kroužky, odpadlé hodiny a pravidelné hodiny o svátcích a prázdninách; dnešní hodina se počítá až po skončení.
  */
 export function unloggedLessons({ from, now, slots, changes, holidays, logs }: { from: string; now: Date; slots: TimetableSlot[]; changes: TimetableChange[]; holidays: SchoolHoliday[]; logs: LessonLog[] }): (ScheduleEntry & { date: string })[] {
   const today = isoDate(now), nowMins = now.getHours() * 60 + now.getMinutes()
@@ -91,6 +91,7 @@ export function unloggedLessons({ from, now, slots, changes, holidays, logs }: {
     if (!held.length) continue
     const dayLogs = logs.filter((l) => l.date === date)
     for (const e of held) {
+      if (e.kind === 'krouzek') continue
       const end = e.timeTo || LESSON_RANGES[e.lessonNumber]?.[1]
       if (date === today && end && mins(end) > nowMins) continue
       if (!logOf(e, held, dayLogs)) out.push({ ...e, date })
