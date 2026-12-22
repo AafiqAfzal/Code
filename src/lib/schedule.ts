@@ -78,20 +78,21 @@ export function logOf(e: ScheduleEntry, held: ScheduleEntry[], dayLogs: LessonLo
 }
 
 /**
- * Hodiny od data `from` do teď, které podle rozvrhu proběhly, ale chybí k nim zápis (nejnovější den první, v něm podle pořadí hodin).
- * Vynechá dozory, odpadlé hodiny a pravidelné hodiny o svátcích a prázdninách; dnešní hodina se počítá až po skončení.
+ * Pravidelné hodiny od data `from` do teď, které podle rozvrhu proběhly, ale chybí k nim zápis (nejnovější den první, v něm podle pořadí hodin).
+ * Vynechá suplování, kroužky, dozory, odpadlé hodiny, svátky a prázdniny; dnešní hodina se počítá až po skončení.
  */
 export function unloggedLessons({ from, now, slots, changes, holidays, logs }: { from: string; now: Date; slots: TimetableSlot[]; changes: TimetableChange[]; holidays: SchoolHoliday[]; logs: LessonLog[] }): (ScheduleEntry & { date: string })[] {
   const today = isoDate(now), nowMins = now.getHours() * 60 + now.getMinutes()
   const out: (ScheduleEntry & { date: string })[] = []
   for (let d = now; isoDate(d) >= from; d = addDays(d, -1)) {
     const date = isoDate(d)
-    const free = !!holidayName(date) || !!schoolHolidayName(date, holidays)
-    const held = activeLessons(scheduleForDate(date, slots, changes)).filter((e) => !free || e.kind === 'suplovani')
+    if (holidayName(date) || schoolHolidayName(date, holidays)) continue
+    const held = activeLessons(scheduleForDate(date, slots, changes))
     if (!held.length) continue
     const dayLogs = logs.filter((l) => l.date === date)
     for (const e of held) {
-      const end = e.timeTo || LESSON_RANGES[e.lessonNumber]?.[1]
+      if (e.kind !== 'hodina') continue
+      const end = LESSON_RANGES[e.lessonNumber]?.[1]
       if (date === today && end && mins(end) > nowMins) continue
       if (!logOf(e, held, dayLogs)) out.push({ ...e, date })
     }
