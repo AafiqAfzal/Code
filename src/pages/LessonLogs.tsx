@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ClipboardList, Plus } from 'lucide-react'
 import { db, logItemIds, type LessonLog } from '../db/schema'
 import { groupLabel, mergeCandidates, rosterOf, useClasses, useGroups, useSettings, useStudents, useSubjects, useTeachingUnits } from '../components/hooks'
@@ -12,6 +12,7 @@ type Draft = Omit<LessonLog, 'id'> & { id?: number }
 
 export function LessonLogsPage() {
   const [params] = useSearchParams()
+  const navigate = useNavigate()
   const settings = useSettings()
   const subjects = useSubjects()
   const groups = useGroups()
@@ -67,6 +68,16 @@ export function LessonLogsPage() {
     }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params, plansRaw, planItemsRaw])
+
+  // Otevření hotového zápisu z přehledu ("Upravit zápis"); po uložení i zrušení se vrátí na přehled
+  const editId = Number(params.get('edit')) || undefined
+  useEffect(() => {
+    if (!editId) return
+    let cancelled = false
+    db.lessonLogs.get(editId).then((l) => { if (l && !cancelled) setDraft({ ...l }) })
+    return () => { cancelled = true }
+  }, [editId])
+  const closeDraft = () => { setDraft(null); if (editId) navigate('/', { replace: true }) }
 
   const roster = (d: Draft) => rosterOf(students, groups, d)
   const groupName = (l: { groupId?: number; classId?: number; extraGroupIds?: number[] }) => {
@@ -134,7 +145,7 @@ export function LessonLogsPage() {
       const first = item?.done && item.doneDate && item.doneDate < draft.date ? item.doneDate : draft.date
       await db.planItems.update(itemId, { done: true, doneDate: first })
     }
-    setDraft(null)
+    closeDraft()
   }
   const relevantPlanItems = (d: Draft) => {
     // suplování se do tematického plánu nezapisuje
@@ -211,7 +222,7 @@ export function LessonLogsPage() {
         </ul>
       </div>}
 
-      <Modal open={!!draft} onClose={() => setDraft(null)} title={draft?.kind === 'suplovani' ? `${draft.id ? 'Upravit' : 'Nový'} zápis ze suplování` : draft?.id ? 'Upravit zápis' : 'Nový zápis z hodiny'} wide>
+      <Modal open={!!draft} onClose={() => closeDraft()} title={draft?.kind === 'suplovani' ? `${draft.id ? 'Upravit' : 'Nový'} zápis ze suplování` : draft?.id ? 'Upravit zápis' : 'Nový zápis z hodiny'} wide>
         {draft && (
           <div className="grid gap-4 md:grid-cols-[1fr_260px]">
             <div className="space-y-3">
@@ -271,8 +282,8 @@ export function LessonLogsPage() {
               <Field label="Domácí úkol"><input className="input" value={draft.homework ?? ''} onChange={(e) => setDraft({ ...draft, homework: e.target.value })} /></Field>
               <Field label="Poznámka (průběh hodiny, chování, co dokončit příště…)"><textarea className="input" rows={4} value={draft.note ?? ''} onChange={(e) => setDraft({ ...draft, note: e.target.value })} /></Field>
               <div className="flex justify-between pt-2">
-                {draft.id ? <ConfirmButton onConfirm={async () => { const before = await db.lessonLogs.get(draft.id!); await db.lessonLogs.delete(draft.id!); if (before) for (const x of logItemIds(before)) await releasePlanItem(x, before); setDraft(null) }}>Smazat</ConfirmButton> : <span />}
-                <div className="flex gap-2"><button className="btn-secondary" onClick={() => setDraft(null)}>Zrušit</button><button className="btn-primary" onClick={save}>Uložit</button></div>
+                {draft.id ? <ConfirmButton onConfirm={async () => { const before = await db.lessonLogs.get(draft.id!); await db.lessonLogs.delete(draft.id!); if (before) for (const x of logItemIds(before)) await releasePlanItem(x, before); closeDraft() }}>Smazat</ConfirmButton> : <span />}
+                <div className="flex gap-2"><button className="btn-secondary" onClick={() => closeDraft()}>Zrušit</button><button className="btn-primary" onClick={save}>Uložit</button></div>
               </div>
             </div>
             <div>
