@@ -10,7 +10,7 @@ import { useClasses, useGroups, useSettings, useStudents, useSubjects } from '..
 import { Badge, EmptyState, PageHeader } from '../components/ui'
 import { EVENT_KINDS, daysToBirthday, ageFrom, fmtDate, isoDate, lessonRange, todayISO } from '../lib/format'
 import { collectReminders } from '../lib/reminders'
-import { scheduleForDate } from '../lib/schedule'
+import { activeLessons, logOf, scheduleForDate, type ScheduleEntry } from '../lib/schedule'
 import { holidayName, schoolHolidayName } from '../lib/holidays'
 
 export function Dashboard() {
@@ -35,7 +35,7 @@ export function Dashboard() {
   const recentNotes = useLiveQuery(() => db.studentNotes.orderBy('date').reverse().limit(5).toArray(), []) ?? []
   const todayLogs = useLiveQuery(() => db.lessonLogs.where('date').equals(today).toArray(), [today]) ?? []
   const reminders = useLiveQuery(() => collectReminders(), [today]) ?? []
-  const loggedSlot = (s: { groupId?: number; classId?: number; lessonNumber: number }) => todayLogs.find((l) => (s.groupId ? l.groupId === s.groupId : l.classId === s.classId) && (l.lessonNumber == null || l.lessonNumber === s.lessonNumber))
+  const loggedSlot = (s: ScheduleEntry) => logOf(s, activeLessons(todaySlots), todayLogs)
 
   const groupName = (id?: number) => groups.find((g) => g.id === id)?.name
   const className = (id?: number) => classes.find((c) => c.id === id)?.name
@@ -156,7 +156,7 @@ export function Dashboard() {
                     {s.status === 'cancelled' && <span className="text-xs text-red-700">odpadá{s.reason ? `: ${s.reason}` : ''}</span>}
                     {s.status === 'substitution' && s.change?.note && <span className="text-xs text-amber-700">{s.change.note}</span>}
                     {dayFree && !s.change && s.status !== 'cancelled' && <span className="ml-auto text-xs text-slate-500">nekoná se ({holidayName(today) ? 'svátek' : 'prázdniny'})</span>}
-                    {s.status !== 'cancelled' && !(dayFree && !s.change) && (loggedSlot(s) ? <span className="ml-auto inline-flex items-center gap-1 text-xs text-green-700" title={loggedSlot(s)!.topic}><Check size={14} /> zapsáno</span> : <Link to={`/zapisy?groupId=${s.groupId ?? ''}&classId=${s.classId ?? ''}&subjectId=${subjectIdOf(s)}&lesson=${s.lessonNumber}&extra=${(s.extraGroupIds ?? []).join(',')}${s.kind === 'suplovani' ? `&subst=1&subjectName=${encodeURIComponent(s.change?.title ?? '')}` : ''}`} className="ml-auto btn-primary btn-sm">Zapsat hodinu</Link>)}
+                    {s.status !== 'cancelled' && !(dayFree && !s.change) && (loggedSlot(s) ? <span className="ml-auto inline-flex items-center gap-2 text-xs text-green-700" title={loggedSlot(s)!.topic}><Check size={14} /> zapsáno <Link to={`/zapisy?edit=${loggedSlot(s)!.id}`} className="btn-secondary btn-sm">Upravit</Link></span> : <Link to={`/zapisy?groupId=${s.groupId ?? ''}&classId=${s.classId ?? ''}&subjectId=${subjectIdOf(s)}&lesson=${s.lessonNumber}&extra=${(s.extraGroupIds ?? []).join(',')}${s.kind === 'suplovani' ? `&subst=1&subjectName=${encodeURIComponent(s.change?.title ?? '')}` : ''}`} className="ml-auto btn-primary btn-sm">Zapsat hodinu</Link>)}
                   </li>
                 ))}
               </ul>
@@ -221,7 +221,7 @@ export function Dashboard() {
               {recentLogs.map((l) => (
                 <li key={`l${l.id}`} className="py-2 text-sm">
                   <span className="text-slate-500 mr-2">{fmtDate(l.date)}</span>
-                  <span className="font-medium">{groupName(l.groupId) ?? className(l.classId)}</span>: {l.topic}
+                  <Link to={`/zapisy?edit=${l.id}`} className="font-medium text-blue-700 hover:underline" title="Upravit zápis">{groupName(l.groupId) ?? className(l.classId) ?? 'Zápis'}</Link>: {l.topic}
                   {l.absentStudentIds.length > 0 && <span className="text-xs text-slate-400 ml-2">chybělo: {l.absentStudentIds.length}</span>}
                 </li>
               ))}
