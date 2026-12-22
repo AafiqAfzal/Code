@@ -26,7 +26,8 @@ export function LessonLogsPage() {
     try { return { subjectId: '', unit: '', ...JSON.parse(localStorage.getItem('zapisyFiltr') ?? '{}') } } catch { return { subjectId: '', unit: '' } }
   })
   const setFilter = (f: { subjectId: number | ''; unit: string }) => { setFilterState(f); try { localStorage.setItem('zapisyFiltr', JSON.stringify(f)) } catch { /* ignore */ } }
-  const logsRaw = useLiveQuery(() => db.lessonLogs.orderBy('date').reverse().toArray(), [])
+  // nejnovější den nahoře, v rámci dne podle čísla hodiny (zápisy bez čísla na konci dne)
+  const logsRaw = useLiveQuery(async () => (await db.lessonLogs.toArray()).sort((a, b) => b.date.localeCompare(a.date) || (a.lessonNumber ?? 99) - (b.lessonNumber ?? 99)), [])
   const logs = logsRaw ?? []
   const slots = useLiveQuery(() => db.timetable.toArray(), [])
   const changes = useLiveQuery(() => db.timetableChanges.toArray(), [])
