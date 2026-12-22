@@ -1,6 +1,6 @@
 # Změny
 
-## Připravovaná verze
+## 3.5.0
 
 - Zápisy z hodin: tlačítko „Nezapsané hodiny“ s počtem ukáže hodiny, suplování a kroužky, které podle rozvrhu proběhly, ale chybí k nim zápis (bez odpadlých hodin, svátků a prázdnin); „Zapsat hodinu“ otevře předvyplněný zápis; platí i filtr předmětu a třídy a lze zvolit, od kterého data hledat
 - Zápisy z hodin: sloupce v seznamu mají pevnou šířku, témata začínají u všech předmětů pod sebou; hodiny jednoho dne jsou seřazené podle pořadí (nejnovější den zůstává nahoře)
