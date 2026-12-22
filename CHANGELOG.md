@@ -1,8 +1,8 @@
 # Změny
 
-## Připravovaná verze
+## 3.5.1
 
-- Zápisy z hodin: v „Nezapsaných hodinách“ už nejsou kroužky
+- Zápisy z hodin: v „Nezapsaných hodinách“ už nejsou suplování ani kroužky, jen vaše pravidelné hodiny
 
 ## 3.5.0
 
