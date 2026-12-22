@@ -1,6 +1,7 @@
-import { getISODay, parseISO } from 'date-fns'
-import type { TimetableChange, TimetableSlot } from '../db/schema'
-import { BREAK_RANGES, LESSON_RANGES } from './format'
+import { addDays, getISODay, parseISO } from 'date-fns'
+import type { LessonLog, SchoolHoliday, TimetableChange, TimetableSlot } from '../db/schema'
+import { BREAK_RANGES, LESSON_RANGES, isoDate } from './format'
+import { holidayName, schoolHolidayName } from './holidays'
 
 export type ScheduleStatus = 'regular' | 'cancelled' | 'substitution'
 
@@ -66,5 +67,31 @@ export function scheduleForDate(date: string, slots: TimetableSlot[], changes: T
 export const activeLessons = (entries: ScheduleEntry[]) => entries.filter((e) => e.status !== 'cancelled' && e.kind !== 'dozor')
 /** Dozory daného dne (neodpadlé). */
 export const activeDuties = (entries: ScheduleEntry[]) => entries.filter((e) => e.status !== 'cancelled' && e.kind === 'dozor')
+
+/**
+ * Hodiny od data `from` do teď, které podle rozvrhu proběhly, ale chybí k nim zápis (nejnovější první).
+ * Vynechá dozory, odpadlé hodiny a pravidelné hodiny o svátcích a prázdninách; dnešní hodina se počítá až po skončení.
+ */
+export function unloggedLessons({ from, now, slots, changes, holidays, logs }: { from: string; now: Date; slots: TimetableSlot[]; changes: TimetableChange[]; holidays: SchoolHoliday[]; logs: LessonLog[] }): (ScheduleEntry & { date: string })[] {
+  const today = isoDate(now), nowMins = now.getHours() * 60 + now.getMinutes()
+  const out: (ScheduleEntry & { date: string })[] = []
+  for (let d = now; isoDate(d) >= from; d = addDays(d, -1)) {
+    const date = isoDate(d)
+    const free = !!holidayName(date) || !!schoolHolidayName(date, holidays)
+    const held = activeLessons(scheduleForDate(date, slots, changes)).filter((e) => !free || e.kind === 'suplovani')
+    if (!held.length) continue
+    const dayLogs = logs.filter((l) => l.date === date)
+    const sameUnit = (l: LessonLog, e: ScheduleEntry) => e.groupId ? l.groupId === e.groupId || !!l.extraGroupIds?.includes(e.groupId) : l.classId === e.classId
+    for (const e of held.reverse()) {
+      const end = e.timeTo || LESSON_RANGES[e.lessonNumber]?.[1]
+      if (date === today && end && mins(end) > nowMins) continue
+      // na jedné vyučovací hodině je obvykle jediná položka – pak stačí zápis se stejným číslem hodiny, i když je u jiné skupiny
+      const alone = held.filter((x) => x.lessonNumber === e.lessonNumber).length === 1
+      const logged = dayLogs.some((l) => l.lessonNumber == null ? sameUnit(l, e) : l.lessonNumber === e.lessonNumber && (alone || sameUnit(l, e)))
+      if (!logged) out.push({ ...e, date })
+    }
+  }
+  return out
+}
 
 export const CHANGE_REASONS = ['projektový den', 'třída na akci / exkurzi', 'nepřítomnost učitele', 'ředitelské volno', 'jiný důvod']

@@ -1,11 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { ClipboardList, Plus } from 'lucide-react'
 import { db, logItemIds, type LessonLog } from '../db/schema'
 import { groupLabel, mergeCandidates, rosterOf, useClasses, useGroups, useSettings, useStudents, useSubjects, useTeachingUnits } from '../components/hooks'
 import { Badge, ConfirmButton, Field, Modal, PageHeader } from '../components/ui'
 import { fmtDate, fullName, todayISO } from '../lib/format'
+import { unloggedLessons, type ScheduleEntry } from '../lib/schedule'
 
 type Draft = Omit<LessonLog, 'id'> & { id?: number }
 
@@ -21,7 +22,15 @@ export function LessonLogsPage() {
     try { return { subjectId: '', unit: '', ...JSON.parse(localStorage.getItem('zapisyFiltr') ?? '{}') } } catch { return { subjectId: '', unit: '' } }
   })
   const setFilter = (f: { subjectId: number | ''; unit: string }) => { setFilterState(f); try { localStorage.setItem('zapisyFiltr', JSON.stringify(f)) } catch { /* ignore */ } }
-  const logs = useLiveQuery(() => db.lessonLogs.orderBy('date').reverse().toArray(), []) ?? []
+  const logsRaw = useLiveQuery(() => db.lessonLogs.orderBy('date').reverse().toArray(), [])
+  const logs = logsRaw ?? []
+  const slots = useLiveQuery(() => db.timetable.toArray(), [])
+  const changes = useLiveQuery(() => db.timetableChanges.toArray(), [])
+  const schoolHolidays = useLiveQuery(() => db.schoolHolidays.toArray(), [])
+  const [showMissing, setShowMissing] = useState(false)
+  // od kdy nezapsané hodiny hledat (např. od změny rozvrhu); výchozí je začátek školního roku
+  const [missingSince, setMissingSinceState] = useState(() => { try { return localStorage.getItem('nezapsaneOd') ?? '' } catch { return '' } })
+  const setMissingSince = (d: string) => { setMissingSinceState(d); try { localStorage.setItem('nezapsaneOd', d) } catch { /* ignore */ } }
   const plansRaw = useLiveQuery(() => db.plans.toArray(), [])
   const planItemsRaw = useLiveQuery(() => db.planItems.orderBy('order').toArray(), [])
   const plans = plansRaw ?? []
@@ -39,6 +48,11 @@ export function LessonLogsPage() {
   const newDraft = (init: Partial<Draft> = {}): Draft => ({
     date: todayISO(), subjectId: settings?.defaultSubjectId ?? subjects[0]?.id ?? 0, topic: '', absentStudentIds: [], ...init,
   })
+  /** Nový zápis předvyplněný dalším neodškrtnutým tématem z tematického plánu (ne u suplování a kroužků) */
+  const openPrefilled = (base: Draft) => {
+    const next = relevantPlanItems(base).find((i) => !i.done)
+    setDraft(next ? { ...base, planItemId: next.id, planItemIds: [next.id], topic: next.text } : base)
+  }
   // Otevření z přehledu ("Zapsat hodinu")
   useEffect(() => {
     const key = params.toString()
@@ -46,14 +60,11 @@ export function LessonLogsPage() {
     prefilledFor.current = key
     const extra = (params.get('extra') ?? '').split(',').map(Number).filter(Boolean)
     const subst = params.get('subst') === '1'
-    const base = newDraft({
+    openPrefilled(newDraft({
       date: params.get('date') || todayISO(), subjectId: Number(params.get('subjectId')) || settings?.defaultSubjectId || subjects[0]?.id || 0,
       groupId: Number(params.get('groupId')) || undefined, classId: Number(params.get('classId')) || undefined, lessonNumber: Number(params.get('lesson')) || undefined,
       extraGroupIds: extra.length ? extra : undefined, kind: subst ? 'suplovani' : undefined, subjectName: subst ? params.get('subjectName') || undefined : undefined,
-    })
-    // předvyplnit další neodškrtnuté téma z tematického plánu (ne u suplování a kroužků)
-    const next = relevantPlanItems(base).find((i) => !i.done)
-    setDraft(next ? { ...base, planItemId: next.id, planItemIds: [next.id], topic: next.text } : base)
+    }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params, plansRaw, planItemsRaw])
 
@@ -73,13 +84,25 @@ export function LessonLogsPage() {
   const filterGroups = groups.filter((g) => !filter.subjectId || !g.subjectId || g.subjectId === filter.subjectId)
   // zapamatovaná skupina/třída mezitím mohla zaniknout → filtr nepoužít
   const unitExists = filter.unit.startsWith('g') ? groups.some((g) => g.id === Number(filter.unit.slice(1))) : classes.some((c) => c.id === Number(filter.unit.slice(1)))
-  const matchesUnit = (l: LessonLog) => {
+  const matchesUnit = (l: Pick<LessonLog, 'groupId' | 'classId' | 'extraGroupIds'>) => {
     if (!filter.unit || !unitExists) return true
     const id = Number(filter.unit.slice(1))
     if (filter.unit.startsWith('g')) return l.groupId === id || !!l.extraGroupIds?.includes(id)
     return l.classId === id || [l.groupId, ...(l.extraGroupIds ?? [])].some((gid) => gid != null && groupClassIds(gid).has(id))
   }
   const visible = logs.filter((l) => (!filter.subjectId || l.subjectId === filter.subjectId) && matchesUnit(l))
+
+  const yearStart = settings?.yearStart ?? ''
+  const missingFrom = missingSince > yearStart ? missingSince : yearStart
+  const subjectIdOf = (e: ScheduleEntry) => e.subjectId ?? (e.kind === 'suplovani' ? undefined : settings?.defaultSubjectId)
+  const missing = logsRaw && slots && changes && schoolHolidays && missingFrom
+    ? unloggedLessons({ from: missingFrom, now: new Date(), slots, changes, holidays: schoolHolidays, logs }).filter((e) => (!filter.subjectId || subjectIdOf(e) === filter.subjectId) && matchesUnit(e))
+    : []
+  const logMissing = (e: ScheduleEntry & { date: string }) => openPrefilled(newDraft({
+    date: e.date, lessonNumber: e.lessonNumber || undefined, groupId: e.groupId, classId: e.classId, extraGroupIds: e.extraGroupIds,
+    ...(subjectIdOf(e) ? { subjectId: subjectIdOf(e) } : {}),
+    ...(e.kind === 'suplovani' ? { kind: 'suplovani' as const, subjectName: e.change?.title?.trim() || undefined } : {}),
+  }))
 
   /**
    * Zápis už na téma plánu neodkazuje (přepojen na jiné téma nebo smazán): když na téma
@@ -140,10 +163,35 @@ export function LessonLogsPage() {
             {classes.length > 0 && <optgroup label="Třídy">{classes.map((c) => <option key={c.id} value={`c${c.id}`}>{c.name}</option>)}</optgroup>}
             {filterGroups.length > 0 && <optgroup label="Skupiny">{filterGroups.map((g) => <option key={g.id} value={`g${g.id}`}>{groupLabel(g)}</option>)}</optgroup>}
           </select>
+          <button className={showMissing ? 'btn-primary' : 'btn-secondary'} aria-pressed={showMissing} title="Hodiny, které podle rozvrhu proběhly, ale nemají zápis" onClick={() => setShowMissing(!showMissing)}><ClipboardList size={16} /> Nezapsané hodiny ({missing.length})</button>
           <button className="btn-primary" onClick={() => setDraft(newDraft())}><Plus size={16} /> Nový zápis</button>
         </>
       } />
-      <div className="card">
+      {showMissing && (
+        <div className="card">
+          <div className="px-4 py-2 border-b border-slate-200 text-xs text-slate-500 flex flex-wrap items-center gap-x-4 gap-y-1">
+            <label className="flex items-center gap-2">Od data <input type="date" className="input w-auto" value={missingFrom} min={yearStart} max={todayISO()} onChange={(e) => setMissingSince(e.target.value)} /></label>
+            <span className="flex-1">Podle rozvrhu, bez odpadlých hodin, svátků a prázdnin. Pokud hodina odpadla, označte ji v Rozvrhu a odsud zmizí.</span>
+            {(filter.subjectId || filter.unit) && <button className="text-blue-700 hover:underline" onClick={() => setFilter({ subjectId: '', unit: '' })}>Zrušit filtr</button>}
+            <button className="text-blue-700 hover:underline" onClick={() => setShowMissing(false)}>Zpět na zápisy</button>
+          </div>
+          {missing.length === 0 && <div className="card-body text-sm text-slate-500">{slots?.length ? 'Všechny hodiny jsou zapsané.' : 'Nejdřív vyplňte rozvrh, podle něj se nezapsané hodiny hledají.'}</div>}
+          <ul className="divide-y divide-slate-100">
+            {missing.map((e) => (
+              <li key={`${e.date}-${e.slot ? `s${e.slot.id}` : `z${e.change?.id}`}`} className="px-4 py-2 flex flex-wrap items-center gap-2 text-sm hover:bg-slate-50">
+                <span className="text-slate-500 w-24">{fmtDate(e.date, 'EE d. M.')}</span>
+                <span className="text-slate-400 text-xs">{e.lessonNumber}. h</span>
+                {e.kind === 'suplovani' ? <Badge className="bg-amber-100 text-amber-900">Supl. {e.change?.title?.trim() || subjects.find((s) => s.id === e.subjectId)?.abbreviation}</Badge>
+                  : e.kind === 'krouzek' ? <Badge className="bg-purple-100 text-purple-800">Kroužek</Badge>
+                  : <Badge className="bg-blue-100 text-blue-800">{subjects.find((s) => s.id === subjectIdOf(e))?.abbreviation}</Badge>}
+                <span className="font-medium flex-1">{e.kind === 'krouzek' ? e.title || groupName(e) : groupName(e)}</span>
+                <button className="btn-primary btn-sm" onClick={() => logMissing(e)}>Zapsat hodinu</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {!showMissing && <div className="card">
         {(filter.subjectId || filter.unit) && logs.length > 0 && <div className="px-4 py-2 border-b border-slate-200 text-xs text-slate-500 flex justify-between"><span>Zobrazeno {visible.length} z {logs.length} zápisů</span><button className="text-blue-700 hover:underline" onClick={() => setFilter({ subjectId: '', unit: '' })}>Zrušit filtr</button></div>}
         {visible.length === 0 && <div className="card-body text-sm text-slate-500">{logs.length ? 'Pro tento výběr nejsou žádné zápisy.' : 'Zatím žádné zápisy.'}</div>}
         <ul className="divide-y divide-slate-100">
@@ -161,7 +209,7 @@ export function LessonLogsPage() {
             </li>
           ))}
         </ul>
-      </div>
+      </div>}
 
       <Modal open={!!draft} onClose={() => setDraft(null)} title={draft?.kind === 'suplovani' ? `${draft.id ? 'Upravit' : 'Nový'} zápis ze suplování` : draft?.id ? 'Upravit zápis' : 'Nový zápis z hodiny'} wide>
         {draft && (
