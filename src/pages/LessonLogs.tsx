@@ -8,6 +8,9 @@ import { Badge, ConfirmButton, Field, Modal, PageHeader } from '../components/ui
 import { fmtDate, fullName, todayISO } from '../lib/format'
 import { unloggedLessons, type ScheduleEntry } from '../lib/schedule'
 
+// pevné sloupce seznamu: datum, hodina, předmět, skupina, téma, chybějící/tlačítko (v úzkém okně je téma na vlastním řádku)
+const ROW = 'flex flex-wrap items-center gap-2 text-sm lg:grid lg:grid-cols-[6rem_2rem_7rem_9rem_minmax(0,1fr)_auto] xl:grid-cols-[6rem_2rem_10rem_9rem_minmax(0,1fr)_auto]'
+
 type Draft = Omit<LessonLog, 'id'> & { id?: number }
 
 export function LessonLogsPage() {
@@ -189,13 +192,13 @@ export function LessonLogsPage() {
           {missing.length === 0 && <div className="card-body text-sm text-slate-500">{slots?.length ? 'Všechny hodiny jsou zapsané.' : 'Nejdřív vyplňte rozvrh, podle něj se nezapsané hodiny hledají.'}</div>}
           <ul className="divide-y divide-slate-100">
             {missing.map((e) => (
-              <li key={`${e.date}-${e.slot ? `s${e.slot.id}` : `z${e.change?.id}`}`} className="px-4 py-2 flex flex-wrap items-center gap-2 text-sm hover:bg-slate-50">
+              <li key={`${e.date}-${e.slot ? `s${e.slot.id}` : `z${e.change?.id}`}`} className={`px-4 py-2 hover:bg-slate-50 ${ROW}`}>
                 <span className="text-slate-500 w-24">{fmtDate(e.date, 'EE d. M.')}</span>
                 <span className="text-slate-400 text-xs">{e.lessonNumber}. h</span>
-                {e.kind === 'suplovani' ? <Badge className="bg-amber-100 text-amber-900">Supl. {e.change?.title?.trim() || subjects.find((s) => s.id === e.subjectId)?.abbreviation}</Badge>
+                <span>{e.kind === 'suplovani' ? <Badge className="bg-amber-100 text-amber-900">Supl. {e.change?.title?.trim() || subjects.find((s) => s.id === e.subjectId)?.abbreviation}</Badge>
                   : e.kind === 'krouzek' ? <Badge className="bg-purple-100 text-purple-800">Kroužek</Badge>
-                  : <Badge className="bg-blue-100 text-blue-800">{subjects.find((s) => s.id === subjectIdOf(e))?.abbreviation}</Badge>}
-                <span className="font-medium flex-1">{e.kind === 'krouzek' ? e.title || groupName(e) : groupName(e)}</span>
+                  : <Badge className="bg-blue-100 text-blue-800">{subjects.find((s) => s.id === subjectIdOf(e))?.abbreviation}</Badge>}</span>
+                <span className="font-medium flex-1 lg:col-span-2">{e.kind === 'krouzek' ? e.title || groupName(e) : groupName(e)}</span>
                 <button className="btn-primary btn-sm" onClick={() => logMissing(e)}>Zapsat hodinu</button>
               </li>
             ))}
@@ -208,15 +211,15 @@ export function LessonLogsPage() {
         <ul className="divide-y divide-slate-100">
           {visible.map((l) => (
             <li key={l.id} className="px-4 py-3 hover:bg-slate-50 cursor-pointer" onClick={() => setDraft({ ...l })}>
-              <div className="flex flex-wrap items-center gap-2 text-sm">
+              <div className={ROW}>
                 <span className="text-slate-500 w-24">{fmtDate(l.date, 'EE d. M.')}</span>
-                {l.lessonNumber && <span className="text-slate-400 text-xs">{l.lessonNumber}. h</span>}
-                {l.kind === 'suplovani' ? <Badge className="bg-amber-100 text-amber-900">Supl. {l.subjectName || subjects.find((s) => s.id === l.subjectId)?.abbreviation}</Badge> : <Badge className="bg-blue-100 text-blue-800">{subjects.find((s) => s.id === l.subjectId)?.abbreviation}</Badge>}
+                <span className="text-slate-400 text-xs">{l.lessonNumber ? `${l.lessonNumber}. h` : ''}</span>
+                <span>{l.kind === 'suplovani' ? <Badge className="bg-amber-100 text-amber-900">Supl. {l.subjectName || subjects.find((s) => s.id === l.subjectId)?.abbreviation}</Badge> : <Badge className="bg-blue-100 text-blue-800">{subjects.find((s) => s.id === l.subjectId)?.abbreviation}</Badge>}</span>
                 <span className="font-medium">{groupName(l)}</span>
-                <span className="flex-1">{l.topic}</span>
-                {l.absentStudentIds.length > 0 && <span className="text-xs text-red-600">chybí {l.absentStudentIds.length}</span>}
+                <span className="order-1 w-full lg:order-none lg:w-auto">{l.topic}</span>
+                <span className="text-xs text-red-600 ml-auto lg:w-16 lg:text-right">{l.absentStudentIds.length > 0 && `chybí ${l.absentStudentIds.length}`}</span>
+                {(l.homework || l.note) && <div className="order-2 w-full text-xs text-slate-500 lg:order-none lg:col-start-5">{l.homework && <span>DÚ: {l.homework} </span>}{l.note && <span>· {l.note}</span>}</div>}
               </div>
-              {(l.homework || l.note) && <div className="ml-24 text-xs text-slate-500 mt-0.5">{l.homework && <span>DÚ: {l.homework} </span>}{l.note && <span>· {l.note}</span>}</div>}
             </li>
           ))}
         </ul>

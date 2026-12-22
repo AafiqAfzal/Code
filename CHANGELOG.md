@@ -3,6 +3,7 @@
 ## Připravovaná verze
 
 - Zápisy z hodin: tlačítko „Nezapsané hodiny“ s počtem ukáže hodiny, suplování a kroužky, které podle rozvrhu proběhly, ale chybí k nim zápis (bez odpadlých hodin, svátků a prázdnin); „Zapsat hodinu“ otevře předvyplněný zápis; platí i filtr předmětu a třídy a lze zvolit, od kterého data hledat
+- Zápisy z hodin: sloupce v seznamu mají pevnou šířku, témata začínají u všech předmětů pod sebou
 - Přehled: u zapsané hodiny je tlačítko „Upravit“ a poslední zápisy jdou otevřít kliknutím; po uložení nebo zrušení se vrátíte na Přehled; jako zapsaný se pozná i kroužek bez skupiny
 - Export výkazu do školní šablony: „5+1“ se zobrazí jen u dne s hodinou nad úvazek (dřív se kvůli sdílenému formátu buněk šablony ukázalo u všech dnů i ve sloupci přespočetných hodin)
 
